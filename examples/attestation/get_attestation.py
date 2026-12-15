@@ -96,7 +96,7 @@ SNP_REPORT_STRUCTURE = "".join(
         "512s",  # Signature
     ]
 )
-SNP_REPORT_SIZE = struct.calcsize(SNP_REPORT_STRUCTURE)
+SNP_REPORT_SIZE = struct.calcsize(f"<{SNP_REPORT_STRUCTURE}")
 
 # MSG_REPORT_RSP (Table 23)
 REPORT_RSP_STRUCTURE = "".join(
@@ -105,7 +105,8 @@ REPORT_RSP_STRUCTURE = "".join(
         "I",  # Status
         "I",  # Report Size
         "24x",  # -----
-        SNP_REPORT_STRUCTURE,
+        # Preserve signed bytes even where newer firmware uses former padding.
+        f"{SNP_REPORT_SIZE}s",
         "2784x",  # padding to the size of SEV_SNP_REPORT_RSP_BUF_SZ
     ]
 )
@@ -143,13 +144,16 @@ def get_attestation_report(report_data: bytes):
     fd = os.open(SNP_GUEST_MSG_IOCTL_PATH, os.O_RDWR | os.O_CLOEXEC)
     ioctl(fd, SNP_GUEST_MSG_IOCTL_CODE, guest_req)
 
-    status, _report_size, *report = struct.unpack_from(
+    status, report_size, report = struct.unpack_from(
         REPORT_RSP_STRUCTURE, report_rsp, 0
     )
     if status != 0:
         raise RuntimeError(f"Report Generation Failed: {status}")
 
-    return struct.pack(f"<{SNP_REPORT_STRUCTURE}", *report)
+    if report_size != SNP_REPORT_SIZE:
+        raise RuntimeError(f"Unexpected SNP report size: {report_size}")
+
+    return report
 
 
 if __name__ == "__main__":

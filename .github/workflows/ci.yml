@@ -6,6 +6,8 @@ permissions:
 
 on:
   pull_request:
+    # Skip pushes to open PRs while Azure OIDC login is unavailable.
+    types: [opened, reopened]
   push:
     branches:
       - main
